@@ -3,7 +3,7 @@ WORKDIR /repo
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY apps/bff/package.json apps/bff/
 COPY apps/web/package.json apps/web/
-RUN npm ci --workspace @austral/bff --include-workspace-root=false
+RUN npm ci --workspace @austral/bff --include-workspace-root=false --ignore-scripts
 COPY apps/bff apps/bff
 RUN npm run build -w @austral/bff
 
@@ -12,7 +12,7 @@ WORKDIR /repo
 COPY package.json package-lock.json ./
 COPY apps/bff/package.json apps/bff/
 COPY apps/web/package.json apps/web/
-RUN npm ci --omit=dev --workspace @austral/bff --include-workspace-root=false
+RUN npm ci --omit=dev --workspace @austral/bff --include-workspace-root=false --ignore-scripts
 
 FROM node:26.13.1-alpine
 ENV NODE_ENV=production

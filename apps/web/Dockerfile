@@ -3,7 +3,7 @@ WORKDIR /repo
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY apps/web/package.json apps/web/
 COPY apps/bff/package.json apps/bff/
-RUN npm ci --workspace @austral/web --include-workspace-root=false
+RUN npm ci --workspace @austral/web --include-workspace-root=false --ignore-scripts
 COPY apps/web apps/web
 RUN npm run build -w @austral/web
 
