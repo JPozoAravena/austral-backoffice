@@ -1,0 +1,122 @@
+name: austral-backoffice
+
+services:
+  ledger:
+    # Pinned by digest: the registry only publishes "latest" and a commit-sha tag.
+    image: ghcr.io/jpozoaravena/austral-ledger@sha256:af74536cfbfa2dbece0c7ff45f2b481f65a5d8e0196a21c880c803bdbfc52841
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgresql://${LEDGER_POSTGRES_USER:?}:${LEDGER_POSTGRES_PASSWORD:?}@ledger-postgres:5432/${LEDGER_POSTGRES_DB:?}
+      REDIS_URL: redis://ledger-redis:6379
+      API_KEY_PEPPER: ${API_KEY_PEPPER:?}
+      WEBHOOK_SECRET_KEY: ${WEBHOOK_SECRET_KEY:?}
+    ports:
+      - '${LEDGER_HOST_PORT:-3000}:3000'
+    depends_on:
+      ledger-postgres:
+        condition: service_healthy
+      ledger-redis:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3000/health || exit 1']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  ledger-postgres:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_USER: ${LEDGER_POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${LEDGER_POSTGRES_PASSWORD:?}
+      POSTGRES_DB: ${LEDGER_POSTGRES_DB:?}
+    volumes:
+      - ledger_postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  ledger-redis:
+    image: redis:8.8.4-alpine
+    volumes:
+      - ledger_redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  bff:
+    build:
+      context: .
+      dockerfile: apps/bff/Dockerfile
+    environment:
+      BFF_PORT: 4000
+      DATABASE_URL: postgres://${BFF_POSTGRES_USER:?}:${BFF_POSTGRES_PASSWORD:?}@bff-postgres:5432/${BFF_POSTGRES_DB:?}
+      REDIS_URL: redis://bff-redis:6379
+      SESSION_SECRET: ${SESSION_SECRET:?}
+      CSRF_SECRET: ${CSRF_SECRET:?}
+      LEDGER_BASE_URL: http://ledger:3000
+      LEDGER_API_KEY: ${LEDGER_API_KEY:?}
+      LEDGER_WEBHOOK_SECRET: ${LEDGER_WEBHOOK_SECRET:?}
+    ports:
+      - '${BFF_HOST_PORT:-4000}:4000'
+    depends_on:
+      ledger:
+        condition: service_healthy
+      bff-postgres:
+        condition: service_healthy
+      bff-redis:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:4000/health || exit 1']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    ports:
+      - '${WEB_HOST_PORT:-8080}:8080'
+    depends_on:
+      bff:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:8080/ > /dev/null || exit 1']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  bff-postgres:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_USER: ${BFF_POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${BFF_POSTGRES_PASSWORD:?}
+      POSTGRES_DB: ${BFF_POSTGRES_DB:?}
+    volumes:
+      - bff_postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  bff-redis:
+    image: redis:8.8.4-alpine
+    volumes:
+      - bff_redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  ledger_postgres_data:
+  ledger_redis_data:
+  bff_postgres_data:
+  bff_redis_data:
