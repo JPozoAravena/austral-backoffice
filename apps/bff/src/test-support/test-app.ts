@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { buildApp, type AppDeps } from '../app.js';
 import { createAuthService } from '../features/auth/application/auth-service.js';
@@ -8,7 +9,8 @@ import { createMemorySessionStore } from '../features/auth/infrastructure/memory
 import { DEMO_USERS } from '../features/auth/infrastructure/seed-users.js';
 import type { LedgerClient } from '../features/ledger/infrastructure/ledger-client.js';
 
-export const PASSWORD = 'correct-horse-battery';
+// Random per run so no password literal lives in the source.
+export const PASSWORD = randomBytes(18).toString('base64url');
 
 export interface LedgerCall {
   path: string;

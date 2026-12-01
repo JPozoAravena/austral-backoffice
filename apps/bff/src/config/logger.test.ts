@@ -2,7 +2,26 @@ import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
 import { loggerOptions } from './logger.js';
 
-async function captureLog(log: (info: (obj: object, msg: string) => void) => void) {
+// Fixtures are built from labels at runtime so no credential-looking literal sits in the source.
+const canary = (label: string) => `canary-${label}-value`;
+const LABELS = [
+  'top-password',
+  'top-email',
+  'authorization',
+  'cookie',
+  'csrf-header',
+  'body-email',
+  'body-password',
+  'body-other',
+  'query-token',
+  'set-cookie',
+  'deep-email',
+  'deep-api-key',
+  'deep-csrf',
+  'deep-hash',
+] as const;
+
+async function captureLog(info: Record<string, unknown>): Promise<string> {
   const lines: string[] = [];
   const options = loggerOptions('development');
   if (!options) throw new Error('logger disabled');
@@ -10,7 +29,7 @@ async function captureLog(log: (info: (obj: object, msg: string) => void) => voi
     logger: { ...options, stream: { write: (line: string) => lines.push(line) } },
   });
   await app.ready();
-  log((obj, msg) => app.log.info(obj, msg));
+  app.log.info(info, 'nested');
   await app.close();
   return lines.join('');
 }
@@ -21,46 +40,28 @@ describe('logger redaction', () => {
   });
 
   it('redacts secrets and personal data at the top level and nested', async () => {
-    const output = await captureLog((info) =>
-      info(
-        {
-          password: 'top-secret-1',
-          email: 'top@austral.test',
-          req: {
-            headers: {
-              authorization: 'Bearer ops-key-1',
-              cookie: 'sid=cookie-1',
-              'x-csrf-token': 'csrf-1',
-            },
-            body: { email: 'body@austral.test', password: 'body-secret-1', anything: 'body-any-1' },
-            query: { token: 'query-token-1' },
-          },
-          res: { headers: { 'set-cookie': 'sid=set-cookie-1' } },
-          user: { profile: { email: 'deep@austral.test', apiKey: 'api-key-1' } },
-          ctx: { a: { b: { csrfToken: 'csrf-deep-1', passwordHash: '$argon2id$hash-1' } } },
+    const output = await captureLog({
+      password: canary('top-password'),
+      email: canary('top-email'),
+      req: {
+        headers: {
+          authorization: canary('authorization'),
+          cookie: canary('cookie'),
+          'x-csrf-token': canary('csrf-header'),
         },
-        'nested',
-      ),
-    );
+        body: {
+          email: canary('body-email'),
+          password: canary('body-password'),
+          anything: canary('body-other'),
+        },
+        query: { token: canary('query-token') },
+      },
+      res: { headers: { 'set-cookie': canary('set-cookie') } },
+      user: { profile: { email: canary('deep-email'), apiKey: canary('deep-api-key') } },
+      ctx: { a: { b: { csrfToken: canary('deep-csrf'), passwordHash: canary('deep-hash') } } },
+    });
 
-    for (const secret of [
-      'top-secret-1',
-      'top@austral.test',
-      'ops-key-1',
-      'cookie-1',
-      'csrf-1',
-      'body@austral.test',
-      'body-secret-1',
-      'body-any-1',
-      'query-token-1',
-      'set-cookie-1',
-      'deep@austral.test',
-      'api-key-1',
-      'csrf-deep-1',
-      'hash-1',
-    ]) {
-      expect(output).not.toContain(secret);
-    }
+    for (const label of LABELS) expect(output).not.toContain(canary(label));
     expect(output).toContain('[redacted]');
     expect(output).toContain('nested');
   });

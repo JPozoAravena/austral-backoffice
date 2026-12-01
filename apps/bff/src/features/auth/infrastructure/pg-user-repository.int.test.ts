@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDatabase, type DatabaseHandle } from '../../../db/client.js';
@@ -7,7 +8,7 @@ import { createPgUserRepository } from './pg-user-repository.js';
 import { DEMO_USERS, seedDemoUsers } from './seed-users.js';
 import { users } from './users-table.js';
 
-const PASSWORD = 'correct-horse-battery';
+const PASSWORD = randomBytes(18).toString('base64url');
 
 let container: StartedPostgreSqlContainer;
 let handle: DatabaseHandle;
@@ -39,7 +40,9 @@ describe('PgUserRepository and seed', () => {
     const repo = createPgUserRepository(handle.db);
     const before = await repo.findByEmail('analista@austral.test');
 
-    expect(await seedDemoUsers(handle.db, 'another-password-1', argon2Hasher)).toBe(0);
+    expect(
+      await seedDemoUsers(handle.db, randomBytes(18).toString('base64url'), argon2Hasher),
+    ).toBe(0);
 
     const after = await repo.findByEmail('analista@austral.test');
     expect(after?.passwordHash).toBe(before?.passwordHash);
