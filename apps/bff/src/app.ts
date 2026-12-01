@@ -1,9 +1,46 @@
+import cookie from '@fastify/cookie';
+import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
+import type { Redis } from 'ioredis';
+import { loggerOptions } from './config/logger.js';
+import type { AuthService } from './features/auth/application/auth-service.js';
+import type { SessionStore } from './features/auth/application/ports.js';
+import { registerAuthRoutes } from './features/auth/presentation/auth-routes.js';
+import { createGuards } from './features/auth/presentation/guards.js';
+import type { LedgerClient } from './features/ledger/infrastructure/ledger-client.js';
+import { registerLedgerRoutes } from './features/ledger/presentation/ledger-routes.js';
 
-export function buildApp(): FastifyInstance {
-  const app = Fastify({ logger: process.env['NODE_ENV'] !== 'test' });
+export interface AppDeps {
+  nodeEnv: string;
+  sessionSecret: string;
+  csrfSecret: string;
+  sessionTtlSeconds: number;
+  auth: AuthService;
+  sessions: SessionStore;
+  ledger: LedgerClient;
+  redis?: Redis;
+}
+
+export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
+  const app = Fastify({ logger: loggerOptions(deps.nodeEnv) });
+  const secureCookies = deps.nodeEnv === 'production';
+
+  await app.register(cookie, { secret: deps.sessionSecret });
+  await app.register(rateLimit, { global: false, ...(deps.redis ? { redis: deps.redis } : {}) });
+  app.decorateRequest('auth', null);
+
+  const guards = createGuards(deps.sessions, deps.csrfSecret);
 
   app.get('/health', () => ({ status: 'ok' }));
+  registerAuthRoutes(app, {
+    auth: deps.auth,
+    sessions: deps.sessions,
+    guards,
+    csrfSecret: deps.csrfSecret,
+    sessionTtlSeconds: deps.sessionTtlSeconds,
+    secureCookies,
+  });
+  registerLedgerRoutes(app, deps.ledger, guards);
 
   return app;
 }
