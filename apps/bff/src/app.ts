@@ -1,4 +1,5 @@
 import cookie from '@fastify/cookie';
+import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Redis } from 'ioredis';
@@ -27,6 +28,19 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({ logger: loggerOptions(deps.nodeEnv), trustProxy: deps.trustProxy });
   const secureCookies = deps.nodeEnv === 'production';
 
+  // JSON API: nothing it returns should ever be framed, sniffed or rendered. HSTS is
+  // production-only so plain-HTTP local development is not pinned to HTTPS.
+  await app.register(helmet, {
+    contentSecurityPolicy: {
+      useDefaults: false,
+      directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] },
+    },
+    frameguard: { action: 'deny' },
+    referrerPolicy: { policy: 'no-referrer' },
+    strictTransportSecurity: secureCookies
+      ? { maxAge: 31_536_000, includeSubDomains: true }
+      : false,
+  });
   await app.register(cookie, { secret: deps.sessionSecret });
   await app.register(rateLimit, { global: false, ...(deps.redis ? { redis: deps.redis } : {}) });
   app.decorateRequest('auth', null);
