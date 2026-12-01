@@ -6,7 +6,7 @@ import { csrfTokenFor } from '../domain/csrf.js';
 import { throttleKey } from '../domain/throttle-key.js';
 import { clearSessionCookie, readSessionId, SESSION_COOKIE, type Guards } from './guards.js';
 
-export const LOGIN_MAX_FAILURES = 5;
+export const LOGIN_MAX_ATTEMPTS = 5;
 export const LOGIN_WINDOW_SECONDS = 15 * 60;
 
 const loginSchema = z.object({
@@ -29,14 +29,16 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesDeps): 
 
   app.post(
     '/auth/login',
-    // Coarse per-IP cap; the per-IP+email failure throttle below is the precise one.
+    // Coarse per-IP cap; the per-IP+email attempt throttle below is the precise one.
     { config: { rateLimit: { max: 20, timeWindow: '15 minutes' } } },
     async (request, reply) => {
       const body = loginSchema.safeParse(request.body);
       if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
 
       const key = throttleKey(request.ip, body.data.email);
-      if (await throttle.isBlocked(key)) {
+      // The attempt is counted atomically before any password work, so concurrent
+      // requests cannot slip past the limit.
+      if (!(await throttle.attempt(key))) {
         return reply
           .code(429)
           .header('retry-after', String(LOGIN_WINDOW_SECONDS))
@@ -44,10 +46,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesDeps): 
       }
 
       const user = await auth.authenticate(body.data.email, body.data.password);
-      if (!user) {
-        await throttle.recordFailure(key);
-        return reply.code(401).send({ error: 'invalid_credentials' });
-      }
+      if (!user) return reply.code(401).send({ error: 'invalid_credentials' });
       await throttle.reset(key);
 
       // A fresh session id on every login prevents session fixation; any session

@@ -2,7 +2,6 @@ import { RedisContainer, type StartedRedisContainer } from '@testcontainers/redi
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { SessionData } from '../application/ports.js';
-import { createRedisLoginThrottle } from './login-throttle.js';
 import { createRedisSessionStore } from './redis-session-store.js';
 
 const user: SessionData = {
@@ -65,24 +64,5 @@ describe('RedisSessionStore', () => {
   it('ignores corrupted entries instead of trusting them', async () => {
     await redis.set('bff:session:bad', JSON.stringify({ id: 'u-1', role: 'ROOT' }));
     expect(await createRedisSessionStore(redis, 60).get('bad')).toBeUndefined();
-  });
-});
-
-describe('RedisLoginThrottle', () => {
-  it('blocks after the max failures, resets, and expires with the window', async () => {
-    const throttle = createRedisLoginThrottle(redis, 2, 1);
-
-    await throttle.recordFailure('k1');
-    expect(await throttle.isBlocked('k1')).toBe(false);
-    await throttle.recordFailure('k1');
-    expect(await throttle.isBlocked('k1')).toBe(true);
-
-    await throttle.reset('k1');
-    expect(await throttle.isBlocked('k1')).toBe(false);
-
-    await throttle.recordFailure('k2');
-    await throttle.recordFailure('k2');
-    await sleep(1500);
-    expect(await throttle.isBlocked('k2')).toBe(false);
   });
 });

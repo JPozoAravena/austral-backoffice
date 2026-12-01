@@ -10,8 +10,8 @@ export interface PasswordHasher {
 }
 
 export interface LoginThrottle {
-  isBlocked(key: string): Promise<boolean>;
-  recordFailure(key: string): Promise<void>;
+  /** Atomically counts one attempt; false means the limit is exceeded and the attempt must be refused. */
+  attempt(key: string): Promise<boolean>;
   reset(key: string): Promise<void>;
 }
 

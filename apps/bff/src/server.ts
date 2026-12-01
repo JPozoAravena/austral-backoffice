@@ -9,7 +9,7 @@ import { createRedisLoginThrottle } from './features/auth/infrastructure/login-t
 import { createPgUserRepository } from './features/auth/infrastructure/pg-user-repository.js';
 import { createRedisSessionStore } from './features/auth/infrastructure/redis-session-store.js';
 import {
-  LOGIN_MAX_FAILURES,
+  LOGIN_MAX_ATTEMPTS,
   LOGIN_WINDOW_SECONDS,
 } from './features/auth/presentation/auth-routes.js';
 import { createLedgerClient } from './features/ledger/infrastructure/ledger-client.js';
@@ -29,7 +29,7 @@ const app = await buildApp({
   sessionTtlSeconds: SESSION_TTL_SECONDS,
   auth: await createAuthService(createPgUserRepository(db), argon2Hasher),
   sessions: createRedisSessionStore(redis, SESSION_TTL_SECONDS),
-  throttle: createRedisLoginThrottle(redis, LOGIN_MAX_FAILURES, LOGIN_WINDOW_SECONDS),
+  throttle: createRedisLoginThrottle(redis, LOGIN_MAX_ATTEMPTS, LOGIN_WINDOW_SECONDS),
   ledger: createLedgerClient({ baseUrl: env.LEDGER_BASE_URL, apiKey: env.LEDGER_API_KEY }),
   redis,
 });
