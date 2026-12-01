@@ -19,6 +19,7 @@ ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=deps --chown=node:node /repo/node_modules ./node_modules
 COPY --from=build --chown=node:node /repo/apps/bff/dist ./dist
+COPY --chown=node:node apps/bff/drizzle ./drizzle
 COPY --chown=node:node apps/bff/package.json ./
 USER node
 EXPOSE 4000

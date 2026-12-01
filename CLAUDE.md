@@ -8,3 +8,4 @@ Claude Code specifics:
 - Use `graphify query` before reading files if `graphify-out/` exists.
 - Before finishing, run `npm run typecheck` and `npm run lint` and fix what they report. Write tests only when asked.
 - Work on a branch per phase and never commit `.env`.
+- `POST /auth/login` intentionally has no CSRF check: there is no session to ride yet, the session cookie is `SameSite=Strict`, and login is throttled per IP+email and per email. Every other mutating route requires `x-csrf-token`.
