@@ -1,9 +1,13 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { AuthService } from '../application/auth-service.js';
-import type { SessionStore } from '../application/ports.js';
+import type { LoginThrottle, SessionStore } from '../application/ports.js';
 import { csrfTokenFor } from '../domain/csrf.js';
-import { clearSessionCookie, SESSION_COOKIE, type Guards } from './guards.js';
+import { throttleKey } from '../domain/throttle-key.js';
+import { clearSessionCookie, readSessionId, SESSION_COOKIE, type Guards } from './guards.js';
+
+export const LOGIN_MAX_FAILURES = 5;
+export const LOGIN_WINDOW_SECONDS = 15 * 60;
 
 const loginSchema = z.object({
   email: z.string().min(1).max(254),
@@ -13,6 +17,7 @@ const loginSchema = z.object({
 export interface AuthRoutesDeps {
   auth: AuthService;
   sessions: SessionStore;
+  throttle: LoginThrottle;
   guards: Guards;
   csrfSecret: string;
   sessionTtlSeconds: number;
@@ -20,19 +25,35 @@ export interface AuthRoutesDeps {
 }
 
 export function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesDeps): void {
-  const { auth, sessions, guards, csrfSecret, sessionTtlSeconds, secureCookies } = deps;
+  const { auth, sessions, throttle, guards, csrfSecret, sessionTtlSeconds, secureCookies } = deps;
 
   app.post(
     '/auth/login',
-    { config: { rateLimit: { max: 5, timeWindow: '15 minutes' } } },
+    // Coarse per-IP cap; the per-IP+email failure throttle below is the precise one.
+    { config: { rateLimit: { max: 20, timeWindow: '15 minutes' } } },
     async (request, reply) => {
       const body = loginSchema.safeParse(request.body);
       if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
 
-      const user = await auth.authenticate(body.data.email, body.data.password);
-      if (!user) return reply.code(401).send({ error: 'invalid_credentials' });
+      const key = throttleKey(request.ip, body.data.email);
+      if (await throttle.isBlocked(key)) {
+        return reply
+          .code(429)
+          .header('retry-after', String(LOGIN_WINDOW_SECONDS))
+          .send({ error: 'too_many_attempts' });
+      }
 
-      // A fresh session id on every login prevents session fixation.
+      const user = await auth.authenticate(body.data.email, body.data.password);
+      if (!user) {
+        await throttle.recordFailure(key);
+        return reply.code(401).send({ error: 'invalid_credentials' });
+      }
+      await throttle.reset(key);
+
+      // A fresh session id on every login prevents session fixation; any session
+      // presented with this request is revoked instead of left alive.
+      const previousSessionId = readSessionId(request);
+      if (previousSessionId) await sessions.destroy(previousSessionId);
       const sessionId = await sessions.create(user);
       void reply.setCookie(SESSION_COOKIE, sessionId, {
         path: '/',

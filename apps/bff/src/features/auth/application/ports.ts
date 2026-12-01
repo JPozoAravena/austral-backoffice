@@ -9,6 +9,12 @@ export interface PasswordHasher {
   verify(hash: string, password: string): Promise<boolean>;
 }
 
+export interface LoginThrottle {
+  isBlocked(key: string): Promise<boolean>;
+  recordFailure(key: string): Promise<void>;
+  reset(key: string): Promise<void>;
+}
+
 export type SessionData = PublicUser;
 
 export interface SessionStore {

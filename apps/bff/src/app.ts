@@ -4,7 +4,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { Redis } from 'ioredis';
 import { loggerOptions } from './config/logger.js';
 import type { AuthService } from './features/auth/application/auth-service.js';
-import type { SessionStore } from './features/auth/application/ports.js';
+import type { LoginThrottle, SessionStore } from './features/auth/application/ports.js';
 import { registerAuthRoutes } from './features/auth/presentation/auth-routes.js';
 import { createGuards } from './features/auth/presentation/guards.js';
 import type { LedgerClient } from './features/ledger/infrastructure/ledger-client.js';
@@ -17,6 +17,7 @@ export interface AppDeps {
   sessionTtlSeconds: number;
   auth: AuthService;
   sessions: SessionStore;
+  throttle: LoginThrottle;
   ledger: LedgerClient;
   redis?: Redis;
 }
@@ -35,6 +36,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerAuthRoutes(app, {
     auth: deps.auth,
     sessions: deps.sessions,
+    throttle: deps.throttle,
     guards,
     csrfSecret: deps.csrfSecret,
     sessionTtlSeconds: deps.sessionTtlSeconds,

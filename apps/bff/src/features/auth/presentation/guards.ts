@@ -47,7 +47,7 @@ export function createGuards(sessions: SessionStore, csrfSecret: string): Guards
   return { authenticate, authorize };
 }
 
-function readSessionId(request: FastifyRequest): string | undefined {
+export function readSessionId(request: FastifyRequest): string | undefined {
   const raw = request.cookies[SESSION_COOKIE];
   if (!raw) return undefined;
   const unsigned = request.unsignCookie(raw);

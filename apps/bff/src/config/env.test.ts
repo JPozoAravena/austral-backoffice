@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadEnv } from './env.js';
 
 const valid = {
+  DATABASE_URL: 'postgres://user:pass@localhost:5432/db',
   REDIS_URL: 'redis://localhost:6379',
   SESSION_SECRET: 's'.repeat(32),
   CSRF_SECRET: 'c'.repeat(32),

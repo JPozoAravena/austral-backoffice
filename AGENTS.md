@@ -31,6 +31,8 @@ npm run lint
 npm test            # all workspaces
 npm run test:cov    # writes apps/*/coverage/lcov.info
 docker compose --env-file .env config   # validate the stack (copy .env.example to .env first)
+npm run db:seed -w @austral/bff         # demo users; refuses NODE_ENV=production (in compose: docker compose run --rm -e NODE_ENV=development bff node dist/scripts/seed.js)
+npm run db:generate -w @austral/bff     # new Drizzle migration after editing a *-table.ts schema
 ```
 
 Per workspace: `npm run dev -w @austral/web` or `-w @austral/bff`.

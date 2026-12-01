@@ -4,7 +4,9 @@ import { buildApp } from './app.js';
 import { createAuthService } from './features/auth/application/auth-service.js';
 import { argon2Hasher } from './features/auth/infrastructure/argon2-hasher.js';
 import { createMemorySessionStore } from './features/auth/infrastructure/memory-session-store.js';
-import { createSeedUserRepository } from './features/auth/infrastructure/seed-users.js';
+import { createMemoryLoginThrottle } from './features/auth/infrastructure/login-throttle.js';
+import { DEMO_USERS } from './features/auth/infrastructure/seed-users.js';
+import type { UserRepository } from './features/auth/application/ports.js';
 import type { LedgerClient } from './features/ledger/infrastructure/ledger-client.js';
 
 const PASSWORD = 'correct-horse-battery';
@@ -21,7 +23,13 @@ let app: FastifyInstance;
 
 beforeEach(async () => {
   calls.length = 0;
-  const users = await createSeedUserRepository(PASSWORD, argon2Hasher);
+  const passwordHash = await argon2Hasher.hash(PASSWORD);
+  const users: UserRepository = {
+    findByEmail: (email) => {
+      const demo = DEMO_USERS.find((u) => u.email === email);
+      return Promise.resolve(demo && { ...demo, id: `id-${demo.role}`, passwordHash });
+    },
+  };
   app = await buildApp({
     nodeEnv: 'test',
     sessionSecret: 's'.repeat(32),
@@ -29,6 +37,7 @@ beforeEach(async () => {
     sessionTtlSeconds: 3600,
     auth: await createAuthService(users, argon2Hasher),
     sessions: createMemorySessionStore(),
+    throttle: createMemoryLoginThrottle(5),
     ledger,
   });
 });
@@ -90,22 +99,51 @@ describe('login and logout', () => {
     expect(res.statusCode).toBe(400);
   });
 
-  it('rate-limits repeated login attempts', async () => {
-    const attempt = () =>
+  it('blocks an email after 5 failures without blocking other emails, even with the right password', async () => {
+    const attempt = (email: string, password: string) =>
+      app.inject({ method: 'POST', url: '/auth/login', payload: { email, password } });
+    for (let i = 0; i < 5; i += 1) await attempt('analista@austral.test', 'wrong-password');
+
+    const blocked = await attempt('analista@austral.test', PASSWORD);
+    const other = await attempt('auditor@austral.test', PASSWORD);
+
+    expect(blocked.statusCode).toBe(429);
+    expect(blocked.headers['retry-after']).toBeDefined();
+    expect(other.statusCode).toBe(200);
+  });
+
+  it('resets the failure counter after a successful login', async () => {
+    const attempt = (password: string) =>
       app.inject({
         method: 'POST',
         url: '/auth/login',
-        payload: { email: 'analista@austral.test', password: 'wrong-password' },
+        payload: { email: 'analista@austral.test', password },
       });
-    for (let i = 0; i < 5; i += 1) await attempt();
+    for (let i = 0; i < 4; i += 1) await attempt('wrong-password');
+    await attempt(PASSWORD);
+    for (let i = 0; i < 4; i += 1) await attempt('wrong-password');
 
-    expect((await attempt()).statusCode).toBe(429);
+    expect((await attempt(PASSWORD)).statusCode).toBe(200);
   });
 
-  it('issues a new session id on every login', async () => {
+  it('issues a new session id on every login and revokes the one presented', async () => {
     const first = await login('analista@austral.test');
-    const second = await login('analista@austral.test');
-    expect(first.cookieHeader).not.toBe(second.cookieHeader);
+    const second = await app.inject({
+      method: 'POST',
+      url: '/auth/login',
+      headers: { cookie: first.cookieHeader },
+      payload: { email: 'analista@austral.test', password: PASSWORD },
+    });
+    const old = await app.inject({
+      method: 'GET',
+      url: '/auth/me',
+      headers: { cookie: first.cookieHeader },
+    });
+
+    expect(second.cookies.find((c) => c.name === 'sid')?.value).not.toBe(
+      first.cookieHeader.replace('sid=', ''),
+    );
+    expect(old.statusCode).toBe(401);
   });
 
   it('returns the session on /auth/me and 401 without one', async () => {
