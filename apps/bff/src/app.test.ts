@@ -1,45 +1,14 @@
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { buildApp } from './app.js';
-import { createAuthService } from './features/auth/application/auth-service.js';
-import { argon2Hasher } from './features/auth/infrastructure/argon2-hasher.js';
-import { createMemorySessionStore } from './features/auth/infrastructure/memory-session-store.js';
-import { createMemoryLoginThrottle } from './features/auth/infrastructure/login-throttle.js';
-import { DEMO_USERS } from './features/auth/infrastructure/seed-users.js';
-import type { UserRepository } from './features/auth/application/ports.js';
-import type { LedgerClient } from './features/ledger/infrastructure/ledger-client.js';
+import { buildTestApp, PASSWORD, type LedgerCall } from './test-support/test-app.js';
 
-const PASSWORD = 'correct-horse-battery';
-const calls: { path: string; traceparent: string }[] = [];
-
-const ledger: LedgerClient = {
-  get(path, traceparent) {
-    calls.push({ path, traceparent });
-    return Promise.resolve({ status: 200, body: { ok: true } });
-  },
-};
+const calls: LedgerCall[] = [];
 
 let app: FastifyInstance;
 
 beforeEach(async () => {
   calls.length = 0;
-  const passwordHash = await argon2Hasher.hash(PASSWORD);
-  const users: UserRepository = {
-    findByEmail: (email) => {
-      const demo = DEMO_USERS.find((u) => u.email === email);
-      return Promise.resolve(demo && { ...demo, id: `id-${demo.role}`, passwordHash });
-    },
-  };
-  app = await buildApp({
-    nodeEnv: 'test',
-    sessionSecret: 's'.repeat(32),
-    csrfSecret: 'c'.repeat(32),
-    sessionTtlSeconds: 3600,
-    auth: await createAuthService(users, argon2Hasher),
-    sessions: createMemorySessionStore(),
-    throttle: createMemoryLoginThrottle(5),
-    ledger,
-  });
+  app = await buildTestApp({}, calls);
 });
 
 afterEach(() => app.close());

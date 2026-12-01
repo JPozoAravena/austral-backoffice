@@ -12,6 +12,7 @@ import { registerLedgerRoutes } from './features/ledger/presentation/ledger-rout
 
 export interface AppDeps {
   nodeEnv: string;
+  trustProxy: false | string[];
   sessionSecret: string;
   csrfSecret: string;
   sessionTtlSeconds: number;
@@ -23,7 +24,7 @@ export interface AppDeps {
 }
 
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
-  const app = Fastify({ logger: loggerOptions(deps.nodeEnv) });
+  const app = Fastify({ logger: loggerOptions(deps.nodeEnv), trustProxy: deps.trustProxy });
   const secureCookies = deps.nodeEnv === 'production';
 
   await app.register(cookie, { secret: deps.sessionSecret });

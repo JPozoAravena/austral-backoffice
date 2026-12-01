@@ -23,6 +23,7 @@ await runMigrations(db);
 
 const app = await buildApp({
   nodeEnv: env.NODE_ENV,
+  trustProxy: env.TRUST_PROXY,
   sessionSecret: env.SESSION_SECRET,
   csrfSecret: env.CSRF_SECRET,
   sessionTtlSeconds: SESSION_TTL_SECONDS,

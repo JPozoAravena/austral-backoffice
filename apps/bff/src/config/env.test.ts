@@ -16,6 +16,18 @@ describe('loadEnv', () => {
     expect(loadEnv(valid)).toMatchObject({ BFF_PORT: 4000, NODE_ENV: 'development' });
   });
 
+  it('trusts no proxy by default and parses IPs and CIDRs from TRUST_PROXY', () => {
+    expect(loadEnv(valid).TRUST_PROXY).toBe(false);
+    expect(loadEnv({ ...valid, TRUST_PROXY: '172.28.0.0/24, 10.0.0.5' }).TRUST_PROXY).toEqual([
+      '172.28.0.0/24',
+      '10.0.0.5',
+    ]);
+  });
+
+  it('rejects TRUST_PROXY values that would trust everything', () => {
+    expect(() => loadEnv({ ...valid, TRUST_PROXY: 'true' })).toThrow('TRUST_PROXY');
+  });
+
   it('names the invalid keys without echoing their values', () => {
     expect(() => loadEnv({ ...valid, SESSION_SECRET: 'short' })).toThrow(
       'Invalid environment: SESSION_SECRET',
