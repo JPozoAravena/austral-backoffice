@@ -65,7 +65,7 @@ services:
       LEDGER_API_KEY: ${LEDGER_API_KEY:?}
       LEDGER_WEBHOOK_SECRET: ${LEDGER_WEBHOOK_SECRET:?}
     ports:
-      - '${BFF_HOST_PORT:-4000}:4000'
+      - '127.0.0.1:${BFF_HOST_PORT:-4000}:4000'
     networks: [default, edge]
     depends_on:
       ledger:
