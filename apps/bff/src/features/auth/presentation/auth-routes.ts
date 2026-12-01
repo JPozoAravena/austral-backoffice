@@ -3,10 +3,10 @@ import { z } from 'zod';
 import type { AuthService } from '../application/auth-service.js';
 import type { LoginThrottle, SessionStore } from '../application/ports.js';
 import { csrfTokenFor } from '../domain/csrf.js';
-import { throttleKey } from '../domain/throttle-key.js';
+import { throttleKeys } from '../domain/throttle-key.js';
 import { clearSessionCookie, readSessionId, SESSION_COOKIE, type Guards } from './guards.js';
 
-export const LOGIN_MAX_ATTEMPTS = 5;
+export const LOGIN_LIMITS = { perPair: 5, perEmail: 10 } as const;
 export const LOGIN_WINDOW_SECONDS = 15 * 60;
 
 const loginSchema = z.object({
@@ -35,10 +35,10 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesDeps): 
       const body = loginSchema.safeParse(request.body);
       if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
 
-      const key = throttleKey(request.ip, body.data.email);
+      const keys = throttleKeys(request.ip, body.data.email);
       // The attempt is counted atomically before any password work, so concurrent
       // requests cannot slip past the limit.
-      if (!(await throttle.attempt(key))) {
+      if (!(await throttle.attempt(keys))) {
         return reply
           .code(429)
           .header('retry-after', String(LOGIN_WINDOW_SECONDS))
@@ -47,7 +47,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRoutesDeps): 
 
       const user = await auth.authenticate(body.data.email, body.data.password);
       if (!user) return reply.code(401).send({ error: 'invalid_credentials' });
-      await throttle.reset(key);
+      await throttle.succeed(keys);
 
       // A fresh session id on every login prevents session fixation; any session
       // presented with this request is revoked instead of left alive.

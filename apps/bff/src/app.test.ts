@@ -81,6 +81,21 @@ describe('login and logout', () => {
     expect(other.statusCode).toBe(200);
   });
 
+  it('blocks password spraying on one email spread across many IPs', async () => {
+    const attemptFrom = (ip: string, password: string) =>
+      app.inject({
+        method: 'POST',
+        url: '/auth/login',
+        remoteAddress: ip,
+        payload: { email: 'analista@austral.test', password },
+      });
+    for (let i = 1; i <= 10; i += 1) await attemptFrom(`203.0.113.${String(i)}`, 'wrong-password');
+
+    const fresh = await attemptFrom('203.0.113.200', PASSWORD);
+
+    expect(fresh.statusCode).toBe(429);
+  });
+
   it('resets the failure counter after a successful login', async () => {
     const attempt = (password: string) =>
       app.inject({

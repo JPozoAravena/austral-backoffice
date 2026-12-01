@@ -1,3 +1,4 @@
+import type { ThrottleKeys } from '../domain/throttle-key.js';
 import type { PublicUser, User } from '../domain/user.js';
 
 export interface UserRepository {
@@ -10,9 +11,10 @@ export interface PasswordHasher {
 }
 
 export interface LoginThrottle {
-  /** Atomically counts one attempt; false means the limit is exceeded and the attempt must be refused. */
-  attempt(key: string): Promise<boolean>;
-  reset(key: string): Promise<void>;
+  /** Atomically counts one attempt; false means a limit is exceeded and the attempt must be refused. */
+  attempt(keys: ThrottleKeys): Promise<boolean>;
+  /** A successful login clears the pair counter and refunds its attempt on the email counter. */
+  succeed(keys: ThrottleKeys): Promise<void>;
 }
 
 export type SessionData = PublicUser;

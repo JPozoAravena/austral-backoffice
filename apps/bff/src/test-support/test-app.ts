@@ -41,7 +41,7 @@ export async function buildTestApp(
     sessionTtlSeconds: 3600,
     auth: await createAuthService(users, argon2Hasher),
     sessions: createMemorySessionStore(),
-    throttle: createMemoryLoginThrottle(5),
+    throttle: createMemoryLoginThrottle({ perPair: 5, perEmail: 10 }),
     ledger,
     ...overrides,
   });
