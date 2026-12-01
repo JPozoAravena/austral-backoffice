@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Guards } from '../../auth/presentation/guards.js';
+import { clientErrorFor, LEDGER_UNAVAILABLE } from '../application/error-mapping.js';
 import type { LedgerClient } from '../infrastructure/ledger-client.js';
 
 const idParams = z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/) });
@@ -38,13 +39,24 @@ export function registerLedgerRoutes(
 
   async function forward(request: FastifyRequest, reply: FastifyReply, path: string) {
     const traceparent = traceparentFor(request);
-    void reply.header('traceparent', traceparent);
+    // The trace id doubles as the correlation id the user can quote to support.
+    const correlationId = traceparent.split('-')[1] ?? '';
+    void reply.header('traceparent', traceparent).header('x-correlation-id', correlationId);
     try {
       const upstream = await ledger.get(path, traceparent);
-      return reply.code(upstream.status).send(upstream.body);
+      if (upstream.status < 400) return reply.code(upstream.status).send(upstream.body);
+
+      // The upstream detail stays in the log; the browser gets a fixed, allowlisted error.
+      request.log.error(
+        { correlationId, upstreamStatus: upstream.status, upstreamBody: upstream.body },
+        'ledger returned an error',
+      );
+      const { status, ...error } = clientErrorFor(upstream.status);
+      return reply.code(status).send({ ...error, correlationId });
     } catch (err) {
-      request.log.error({ err }, 'ledger request failed');
-      return reply.code(502).send({ error: 'ledger_unavailable' });
+      request.log.error({ err, correlationId }, 'ledger request failed');
+      const { status, ...error } = LEDGER_UNAVAILABLE;
+      return reply.code(status).send({ ...error, correlationId });
     }
   }
 

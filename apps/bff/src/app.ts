@@ -22,10 +22,16 @@ export interface AppDeps {
   throttle: LoginThrottle;
   ledger: LedgerClient;
   redis?: Redis;
+  /** Test seam: where pino writes. Defaults to stdout. */
+  logStream?: { write(line: string): void };
 }
 
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
-  const app = Fastify({ logger: loggerOptions(deps.nodeEnv), trustProxy: deps.trustProxy });
+  const logger = loggerOptions(deps.nodeEnv);
+  const app = Fastify({
+    logger: logger && deps.logStream ? { ...logger, stream: deps.logStream } : logger,
+    trustProxy: deps.trustProxy,
+  });
   const secureCookies = deps.nodeEnv === 'production';
 
   // JSON API: nothing it returns should ever be framed, sniffed or rendered. HSTS is
